@@ -1,0 +1,119 @@
+import sqlite3
+import tkinter as tk
+from tkinter import ttk
+from tkinter import messagebox
+
+# --------------------------------------------
+# 1️⃣ Nastavení databáze SQLite
+# --------------------------------------------
+conn = sqlite3.connect("pujcovna.db")
+cursor = conn.cursor()
+
+cursor.execute("""
+CREATE TABLE IF NOT EXISTS stroje (
+    id INTEGER PRIMARY KEY,
+    nazev TEXT,
+    popis TEXT,
+    cena_za_den REAL,
+    dostupnost TEXT
+)
+""")
+
+cursor.execute("""
+CREATE TABLE IF NOT EXISTS klienti (
+    id INTEGER PRIMARY KEY,
+    nazev TEXT,
+    adresa TEXT,
+    ico TEXT,
+    sleva REAL,
+    kontakt TEXT
+)
+""")
+
+stroje_data = [
+    ("Bagr CAT 305", "Mini bagr 5t", 2500, "Ano"),
+    ("Vibrační deska Wacker", "Lehce použitá", 900, "Ne"),
+    ("Nůžková plošina Genie", "Pracovní výška 10 m", 1800, "Ano"),
+    ("Kompresor Atlas Copco", "Dieselový, 7 bar", 1500, "Ano"),
+    ("Míchačka Altrad", "150 litrů, 230V", 400, "Ne"),
+    ("Řezačka betonu Husqvarna", "Benzínová", 1300, "Ano")
+]
+
+klienti_data = [
+    ("Stavmont s.r.o.", "Brno, Ulice 12", "12345678", 0.10, "Jan Novák"),
+    ("Betonservis a.s.", "Praha, Dlážděná 5", "87654321", 0.05, "Petra Malá"),
+    ("Kamenstav s.r.o.", "Olomouc, Polní 7", "11223344", 0.08, "Karel Dvořák")
+]
+
+cursor.executemany("INSERT OR IGNORE INTO stroje (nazev, popis, cena_za_den, dostupnost) VALUES (?, ?, ?, ?)", stroje_data)
+cursor.executemany("INSERT OR IGNORE INTO klienti (nazev, adresa, ico, sleva, kontakt) VALUES (?, ?, ?, ?, ?)", klienti_data)
+conn.commit()
+
+# --------------------------------------------
+# 2️⃣ Funkce pro výpočet ceny
+# --------------------------------------------
+def vypocet_ceny():
+    try:
+        klient_index = klient_combo.current()
+        stroj_index = stroj_combo.current()
+        pocet_dni = int(dny_spin.get())
+        
+        if klient_index == -1 or stroj_index == -1:
+            messagebox.showwarning("Chyba", "Vyberte klienta i stroj")
+            return
+        
+        cursor.execute("SELECT sleva FROM klienti")
+        slevy = [row[0] for row in cursor.fetchall()]
+        sleva = slevy[klient_index]
+
+        cursor.execute("SELECT cena_za_den, dostupnost FROM stroje")
+        stroje_info = cursor.fetchall()
+        cena_za_den, dostupnost = stroje_info[stroj_index]
+
+        if dostupnost != "Ano":
+            messagebox.showwarning("Chyba", "Tento stroj není momentálně dostupný")
+            return
+
+        cena_celkem = cena_za_den * pocet_dni * (1 - sleva)
+        vysledek_label.config(text=f"Cena celkem: {cena_celkem:,.0f} Kč")
+    except ValueError:
+        messagebox.showwarning("Chyba", "Zadejte počet dní jako celé číslo")
+
+# --------------------------------------------
+# 3️⃣ GUI aplikace s Tkinter
+# --------------------------------------------
+root = tk.Tk()
+root.title("Půjčovna stavebních strojů")
+root.geometry("500x400")
+root.resizable(False, False)
+root.configure(bg="#f0f2f5")
+
+title = tk.Label(root, text="Výpočet půjčovného", font=("Helvetica", 16, "bold"), bg="#f0f2f5")
+title.pack(pady=20)
+
+tk.Label(root, text="Klient:", font=("Helvetica", 12), bg="#f0f2f5").pack(anchor="w", padx=50)
+klient_combo = ttk.Combobox(root, state="readonly", width=30)
+cursor.execute("SELECT nazev FROM klienti")
+klienti_list = [row[0] for row in cursor.fetchall()]
+klient_combo['values'] = klienti_list
+klient_combo.pack(pady=5)
+
+tk.Label(root, text="Stroj:", font=("Helvetica", 12), bg="#f0f2f5").pack(anchor="w", padx=50)
+stroj_combo = ttk.Combobox(root, state="readonly", width=30)
+cursor.execute("SELECT nazev FROM stroje")
+stroje_list = [row[0] for row in cursor.fetchall()]
+stroj_combo['values'] = stroje_list
+stroj_combo.pack(pady=5)
+
+tk.Label(root, text="Počet dní:", font=("Helvetica", 12), bg="#f0f2f5").pack(anchor="w", padx=50)
+dny_spin = tk.Spinbox(root, from_=1, to=31, width=5)
+dny_spin.pack(pady=5)
+
+vypocet_btn = tk.Button(root, text="Spočítat cenu", command=vypocet_ceny, bg="#4CAF50", fg="white", font=("Helvetica", 12, "bold"))
+vypocet_btn.pack(pady=20)
+
+vysledek_label = tk.Label(root, text="Cena celkem: ", font=("Helvetica", 14, "bold"), bg="#f0f2f5", fg="#333")
+vysledek_label.pack(pady=10)
+
+root.mainloop()
+conn.close()
